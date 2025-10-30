@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SDGs 不塑永續-淨灘</title>
+  <style>
+    :root{
+      --header-height:64px;
+      --beach:#f3d9a2;
+      --sea:#7fd0ed;
+      --sand-darker:#e6c089;
+    }
+    html,body{height:100%;margin:0;font-family:Inter, 'Noto Sans TC', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:linear-gradient(#c7eff6 0%, var(--sea) 30%, var(--beach) 60%, var(--sand-darker) 100%);}
+    header{position:fixed;left:0;top:0;right:0;height:var(--header-height);display:flex;align-items:center;justify-content:space-between;padding:0 18px;box-sizing:border-box;z-index:120}
+    h1{margin:0;font-size:20px;font-weight:800;color:#083e4a;}
+    .scoreboard{display:flex;gap:12px;align-items:center;font-weight:700;color:#083e4a}
+    .badge{background:rgba(255,255,255,0.7);backdrop-filter:blur(4px);padding:8px 12px;border-radius:10px;border:1px solid rgba(0,0,0,0.06)}
+    #gameArea{position:fixed;left:0;right:0;top:var(--header-height);bottom:0;overflow:hidden}
+
+    /* animated waves using svg */
+    .waves{position:absolute;left:0;right:0;top:0;height:36vh;pointer-events:none;overflow:hidden}
+    .waves svg{position:absolute;left:0;right:0;bottom:-4px;width:200%;height:100%;transform:translateX(0);animation:waveShift 12s linear infinite}
+    @keyframes waveShift{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+    .beach-strip{position:absolute;left:0;right:0;bottom:0;height:55vh;background:linear-gradient(180deg, rgba(255,255,255,0.0) 0%, rgba(0,0,0,0.03) 100%);}
+
+    /* trash styling */
+    .trash{position:absolute;transform-origin:center center;cursor:pointer;user-select:none;touch-action:none;transition:transform 0.18s ease, opacity 0.3s ease;will-change:transform,opacity;filter:drop-shadow(0 6px 8px rgba(0,0,0,0.25));}
+    .trash img{display:block;width:64px;height:64px;max-width:10vw}
+    .trash .shadow{position:absolute;left:50%;transform:translateX(-50%);bottom:-6px;width:60px;height:12px;border-radius:50%;background:radial-gradient(ellipse at center, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0.05) 70%);pointer-events:none}
+
+    /* collected animation: float up + sparkle */
+    .collected{pointer-events:none;opacity:0}
+    @keyframes floatUp {
+      0%{transform:translateY(0) scale(1) rotate(0deg);opacity:1}
+      70%{transform:translateY(-70px) scale(1.1) rotate(6deg);opacity:0.95}
+      100%{transform:translateY(-120px) scale(1.15) rotate(10deg);opacity:0}
+    }
+    .float-up{animation:floatUp 900ms cubic-bezier(.2,.9,.2,1) forwards}
+    @keyframes sparkleScale{0%{transform:scale(0)}50%{transform:scale(1.1)}100%{transform:scale(0)}}
+    .sparkle{position:absolute;left:50%;top:10%;transform:translateX(-50%) scale(0);pointer-events:none}
+    .sparkle svg{width:48px;height:48px;filter:drop-shadow(0 6px 6px rgba(255,215,120,0.2));animation:sparkleScale 700ms ease-out}
+
+    /* popup */
+    .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.35);visibility:hidden;opacity:0;transition:opacity .2s, visibility .2s;z-index:200}
+    .overlay.show{visibility:visible;opacity:1}
+    .panel{background:white;padding:26px;border-radius:12px;min-width:320px;max-width:90%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.2)}
+    .panel h2{margin:0 0 8px}
+    .btn{display:inline-block;padding:8px 12px;border-radius:8px;border:none;background:#0b7b9b;color:white;font-weight:700;cursor:pointer}
+    .btn.alt{background:#6a9aab}
+
+    @media (max-width:520px){h1{font-size:18px}.trash img{width:48px;height:48px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SDGs 不塑永續-淨灘</h1>
+    <div class="scoreboard">
+      <div class="badge">分數: <span id="score">0</span></div>
+      <div class="badge">撿走: <span id="picked">0</span>/50</div>
+      <div class="badge">關卡: <span id="level">1</span></div>
+    </div>
+  </header>
+
+  <main id="gameArea" aria-label="淨灘遊戲區">
+    <div class="waves" aria-hidden="true">
+      <!-- two layered wave svgs for parallax -->
+      <svg viewBox="0 0 1200 200" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="g1" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7fd0ed"/><stop offset="1" stop-color="#a6e6f7"/></linearGradient>
+        </defs>
+        <path d="M0 120 C150 80,300 160,480 120 C660 80,840 160,1200 120 L1200 200 L0 200 Z" fill="url(#g1)" opacity="0.9"></path>
+      </svg>
+      <svg viewBox="0 0 1200 200" preserveAspectRatio="none" style="opacity:0.6;transform:translateY(12px);animation-duration:9s">
+        <path d="M0 140 C200 100,350 180,540 140 C720 100,920 180,1200 140 L1200 200 L0 200 Z" fill="#66c6e8"></path>
+      </svg>
+    </div>
+    <div class="beach-strip"></div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="panel" id="panel">
+      <h2 id="panelTitle">任務完成！</h2>
+      <p id="panelMsg">恭喜你把海灘清乾淨。</p>
+      <div style="margin-top:12px">
+        <button class="btn" id="nextBtn">前往下一關</button>
+        <button class="btn alt" id="restartBtn">重新開始</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TRASH_COUNT_BASE = 50;
+    const gameArea = document.getElementById('gameArea');
+    const scoreEl = document.getElementById('score');
+    const pickedEl = document.getElementById('picked');
+    const levelEl = document.getElementById('level');
+    const overlay = document.getElementById('overlay');
+    const panelTitle = document.getElementById('panelTitle');
+    const panelMsg = document.getElementById('panelMsg');
+    const nextBtn = document.getElementById('nextBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // Five realistic-ish trash types with point values
+    const TRASH_TYPES = [
+      {key:'bottle', label:'保特瓶', points:16},
+      {key:'paper', label:'紙類', points:5},
+      {key:'box', label:'餐盒', points:11},
+      {key:'bag', label:'塑膠袋', points:9},
+      {key:'cup', label:'飲料杯', points:7}
+    ];
+
+    let score = 0, picked = 0, level = 1;
+    function rand(min,max){return Math.random()*(max-min)+min}
+
+    // create more detailed SVGs with gradients & highlights to simulate realistic look
+    function makeRealisticSVG(type){
+      let svg='';
+      if(type==='bottle'){
+        svg = `<?xml version='1.0'?>
+          <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>
+            <defs>
+              <linearGradient id='b_g' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='#bfe9ff'/><stop offset='1' stop-color='#7fcbe6'/></linearGradient>
+              <radialGradient id='b_h' cx='30%' cy='20%' r='60%'><stop offset='0' stop-color='#ffffff' stop-opacity='0.9'/><stop offset='1' stop-color='transparent'/></radialGradient>
+              <filter id='b_sh' x='-50%' y='-50%' width='200%' height='200%'><feDropShadow dx='0' dy='6' stdDeviation='6' flood-color='#000' flood-opacity='0.35'/></filter>
+            </defs>
+            <g filter='url(#b_sh)'>
+              <path d='M45 10 h30 v10 q0 5 -6 6 v50 q0 8 -9 8 h-6 q-9 0 -9 -8 v-50 q-6 -1 -6 -6 z' fill='url(#b_g)' stroke='#66a9c0' stroke-width='2' />
+              <rect x='50' y='6' width='20' height='6' rx='1.5' fill='#5b9db5' />
+              <ellipse cx='64' cy='68' rx='14' ry='6' fill='rgba(0,0,0,0.06)' />
+              <path d='M46 22 q15 -10 28 0' fill='url(#b_h)' opacity='0.85'/>
+            </g>
+          </svg>`;
+      } else if(type==='paper'){
+        svg = `<?xml version='1.0'?>
+          <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>
+            <defs>
+              <linearGradient id='p_g' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='#fff9f0'/><stop offset='1' stop-color='#f2e9d6'/></linearGradient>
+              <filter id='p_sh'><feDropShadow dx='0' dy='6' stdDeviation='6' flood-color='#000' flood-opacity='0.22'/></filter>
+            </defs>
+            <g filter='url(#p_sh)'>
+              <rect x='18' y='12' width='84' height='96' rx='6' fill='url(#p_g)' stroke='#d7c6a7' stroke-width='1.6'/>
+              <line x1='30' y1='30' x2='90' y2='30' stroke='#eadfc6' stroke-width='2' stroke-linecap='round'/>
+              <line x1='30' y1='40' x2='76' y2='40' stroke='#f0e7d4' stroke-width='1.6' stroke-linecap='round'/>
+            </g>
+          </svg>`;
+      } else if(type==='box'){
+        svg = `<?xml version='1.0'?>
+          <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 120'>
+            <defs>
+              <linearGradient id='box_g' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='#ffe7c5'/><stop offset='1' stop-color='#ffd09a'/></linearGradient>
+              <filter id='box_sh'><feDropShadow dx='0' dy='8' stdDeviation='8' flood-color='#000' flood-opacity='0.25'/></filter>
+            </defs>
+            <g filter='url(#box_sh)'>
+              <rect x='10' y='26' width='120' height='68' rx='6' fill='url(#box_g)' stroke='#d79a4a' stroke-width='1.8'/>
+              <path d='M10 26 L70 8 L130 26' fill='none' stroke='#d79a4a' stroke-width='2'/>
+              <path d='M30 34 L110 34' stroke='#e9c69f' stroke-width='1.6' stroke-linecap='round'/>
+            </g>
+          </svg>`;
+      } else if(type==='bag'){
+        svg = `<?xml version='1.0'?>
+          <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>
+            <defs>
+              <linearGradient id='bag_g' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='#fff0d6'/><stop offset='1' stop-color='#ffe6b0'/></linearGradient>
+              <filter id='bag_sh'><feDropShadow dx='0' dy='7' stdDeviation='7' flood-color='#000' flood-opacity='0.28'/></filter>
+            </defs>
+            <g filter='url(#bag_sh)'>
+              <path d='M20 28 C30 6,90 6,100 28 L86 78 C82 100,38 100,34 78 Z' fill='url(#bag_g)' stroke='#d5a24a' stroke-width='1.6'/>
+              <path d='M36 28 C36 20,84 20,84 28' fill='none' stroke='#d5a24a' stroke-width='1.6' stroke-linecap='round'/>
+            </g>
+          </svg>`;
+      } else if(type==='cup'){
+        svg = `<?xml version='1.0'?>
+          <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'>
+            <defs>
+              <linearGradient id='c_g' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#e6e6e6'/></linearGradient>
+              <filter id='c_sh'><feDropShadow dx='0' dy='6' stdDeviation='6' flood-color='#000' flood-opacity='0.22'/></filter>
+            </defs>
+            <g filter='url(#c_sh)'>
+              <rect x='30' y='20' width='60' height='64' rx='6' fill='url(#c_g)' stroke='#c7c7c7' stroke-width='1.6'/>
+              <rect x='34' y='14' width='52' height='8' rx='4' fill='#dcdcdc'/>
+              <ellipse cx='60' cy='82' rx='26' ry='6' fill='rgba(0,0,0,0.06)'/>
+            </g>
+          </svg>`;
+      }
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    function createTrashElements(count){
+      document.querySelectorAll('.trash').forEach(n=>n.remove());
+      const areaRect = gameArea.getBoundingClientRect();
+      for(let i=0;i<count;i++){
+        const t = TRASH_TYPES[Math.floor(Math.random()*TRASH_TYPES.length)];
+        const el = document.createElement('div');
+        el.className = 'trash';
+        el.dataset.type = t.key;
+        el.dataset.points = t.points;
+        el.style.left = Math.round(rand(4,92)) + '%';
+        el.style.top = Math.round(rand(56,90)) + '%';
+        const img = document.createElement('img');
+        img.alt = t.label;
+        img.src = makeRealisticSVG(t.key);
+        el.appendChild(img);
+        // realistic shadow under item
+        const sh = document.createElement('div');
+        sh.className = 'shadow';
+        el.appendChild(sh);
+        // random rotation and slight scale
+        const rot = Math.round(rand(-30,30));
+        const scale = (Math.random()*0.35)+0.9;
+        el.style.transform = `rotate(${rot}deg) scale(${scale})`;
+        el.style.zIndex = 100 + Math.floor(rand(1,40));
+
+        el.addEventListener('click', ()=>collectTrash(el));
+        gameArea.appendChild(el);
+      }
+    }
+
+    function collectTrash(el){
+      if(el.classList.contains('collected')) return;
+      const pts = Number(el.dataset.points)||5;
+      score += pts; picked += 1;
+      scoreEl.textContent = score; pickedEl.textContent = picked;
+      el.classList.add('collected');
+      // add sparkle
+      const sparkle = document.createElement('div'); sparkle.className = 'sparkle';
+      sparkle.innerHTML = `<svg viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'><g fill='none' stroke='gold' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M32 6 L36 22 L54 22 L38 32 L44 48 L32 38 L20 48 L26 32 L10 22 L28 22 Z' fill='url(#s_g)'/></g><defs><linearGradient id='s_g' x1='0' x2='1'><stop offset='0' stop-color='#fff7ce'/><stop offset='1' stop-color='#ffd86b'/></linearGradient></defs></svg>`;
+      el.appendChild(sparkle);
+      // float animation
+      el.classList.add('float-up');
+      setTimeout(()=>el.remove(),900);
+      if(picked>=TRASH_COUNT_BASE){
+        setTimeout(()=>showWin(),600);
+      }
+    }
+
+    function showWin(){
+      panelTitle.textContent = '任務成功！';
+      panelMsg.textContent = `你已清理完海灘，總分 ${score} 分（關卡 ${level}）`;
+      overlay.classList.add('show');
+    }
+
+    function startLevel(lvl){
+      level = lvl||1; levelEl.textContent = level;
+      score = 0; picked = 0; scoreEl.textContent = score; pickedEl.textContent = picked;
+      const count = TRASH_COUNT_BASE + Math.max(0,(level-1)*5);
+      createTrashElements(count);
+    }
+
+    nextBtn.addEventListener('click', ()=>{overlay.classList.remove('show');startLevel(level+1)});
+    restartBtn.addEventListener('click', ()=>{overlay.classList.remove('show');startLevel(1)});
+    window.addEventListener('load', ()=>startLevel(1));
+    window.addEventListener('resize', ()=>{/* keep positions percentage-based */});
+  </script>
+</body>
+</html>
